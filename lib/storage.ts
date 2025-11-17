@@ -1,151 +1,173 @@
 // lib/storage.ts
-import { Contact, Deal } from "../types";
+// Simple client-side storage helpers for demo data (localStorage).
+// Exports: loadContacts, saveContacts, loadDeals, saveDeals
 
-const CONTACTS_KEY = "crm_contacts_v1";
-const DEALS_KEY = "crm_deals_v1";
+import { Contact, Deal } from "../types"; // adjust path if your types file is elsewhere
 
-/**
- * Generate many sample contacts and deals programmatically to keep file short.
- * Deterministic based on index (so same results each run).
- */
+const CONTACTS_KEY = "crm_contacts";
+const DEALS_KEY = "crm_deals";
 
-const COMPANIES = [
-  "Acme Solutions",
-  "GreenFields",
-  "BlueTech",
-  "Nimbus Labs",
-  "Orbit Enterprises",
-  "Sunrise Industries",
-  "Vertex Systems",
-  "Oceanic Media",
-  "Peak Analytics",
-  "Aurora Foods",
+/** ---------- Sample data ---------- */
+const SAMPLE_CONTACTS: Contact[] = [
+  {
+    id: "c_1",
+    name: "Rahul Sharma",
+    email: "rahul.sharma@example.com",
+    phone: "+91 9876543210",
+    company: "TechNova Pvt Ltd",
+    role: "Project Manager",
+    notes: "Interested in CRM demo.",
+    createdAt: "2025-01-05T10:20:30.000Z",
+  },
+  {
+    id: "c_2",
+    name: "Priya Mehta",
+    email: "priya.mehta@example.com",
+    phone: "+91 9988776655",
+    company: "BrightEdge Solutions",
+    role: "HR Manager",
+    notes: "Looking for HR automation.",
+    createdAt: "2025-02-12T09:15:00.000Z",
+  },
+  {
+    id: "c_3",
+    name: "Amit Verma",
+    email: "amit.verma@startech.in",
+    phone: "+91 9090909090",
+    company: "StarTech India",
+    role: "CTO",
+    notes: "Discuss API integration.",
+    createdAt: "2025-03-21T13:11:00.000Z",
+  },
+  {
+    id: "c_4",
+    name: "Sneha Kapoor",
+    email: "sneha.kapoor@freshworks.com",
+    phone: "+91 9123456780",
+    company: "FreshWorks",
+    role: "Product Designer",
+    notes: "Requested UI/UX proposal.",
+    createdAt: "2025-04-03T07:30:00.000Z",
+  },
+  {
+    id: "c_5",
+    name: "Deepak Singh",
+    email: "deepak.singh@infotech.com",
+    phone: "+91 8004455668",
+    company: "InfoTech Global",
+    role: "Marketing Lead",
+    notes: "Wants email automation setup.",
+    createdAt: "2025-05-09T08:44:00.000Z",
+  },
 ];
 
-const ROLES = [
-  "CEO",
-  "CTO",
-  "Head of Sales",
-  "Product Manager",
-  "Marketing Lead",
-  "Operations Manager",
-  "Finance Head",
-  "Support Lead",
-  "Designer",
-  "Developer",
+const SAMPLE_DEALS: Deal[] = [
+  {
+    id: "d_1",
+    title: "TechNova — CRM Implementation",
+    value: 125000,
+    stage: "Negotiation",
+    contactId: "c_1",
+    createdAt: "2025-06-10T11:00:00.000Z",
+  },
+  {
+    id: "d_2",
+    title: "BrightEdge — HR Automation",
+    value: 45000,
+    stage: "Prospect",
+    contactId: "c_2",
+    createdAt: "2025-06-20T12:15:00.000Z",
+  },
+  {
+    id: "d_3",
+    title: "StarTech — API Integration",
+    value: 200000,
+    stage: "Won",
+    contactId: "c_3",
+    createdAt: "2025-05-01T09:30:00.000Z",
+  },
+  {
+    id: "d_4",
+    title: "FreshWorks — UX Retainer",
+    value: 30000,
+    stage: "Lost",
+    contactId: "c_4",
+    createdAt: "2025-03-15T08:00:00.000Z",
+  },
+  {
+    id: "d_5",
+    title: "InfoTech — Marketing Automation",
+    value: 60000,
+    stage: "Negotiation",
+    contactId: "c_5",
+    createdAt: "2025-06-01T10:00:00.000Z",
+  },
 ];
 
-const STAGES: Deal["stage"][] = ["Prospect", "Negotiation", "Won", "Lost"];
-
-function makeContacts(count = 50): Contact[] {
-  const contacts: Contact[] = [];
-  for (let i = 1; i <= count; i++) {
-    const company = COMPANIES[i % COMPANIES.length];
-    const role = ROLES[i % ROLES.length];
-    contacts.push({
-      id: `c_${i}`,
-      name: `Contact ${i} ${company.split(" ")[0]}`,
-      email: `contact${i}@${company.replace(/\s+/g, "").toLowerCase()}.com`,
-      phone: `+91-${9000000000 + i}`,
-      company,
-      role,
-      notes: `Auto-seeded contact #${i} from ${company}.`,
-      createdAt: new Date(Date.now() - (i * 24 * 60 * 60 * 1000)).toISOString(), // i days ago
-    });
-  }
-  return contacts;
+/** ---------- Helpers ---------- */
+function isBrowser(): boolean {
+  return typeof window !== "undefined" && typeof localStorage !== "undefined";
 }
 
-function randomInt(min: number, max: number) {
-  return Math.floor(Math.random() * (max - min + 1)) + min;
+/** Contacts */
+export function loadContacts(): Contact[] {
+  if (!isBrowser()) return [];
+
+  const raw = localStorage.getItem(CONTACTS_KEY);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Contact[];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  // seed sample and persist
+  localStorage.setItem(CONTACTS_KEY, JSON.stringify(SAMPLE_CONTACTS));
+  return SAMPLE_CONTACTS.slice();
 }
 
-function makeDeals(contacts: Contact[], count = 150): Deal[] {
-  const deals: Deal[] = [];
-  for (let i = 1; i <= count; i++) {
-    const contact = contacts[(i * 7) % contacts.length]; // deterministic pick
-    const stage = STAGES[i % STAGES.length];
-    // spread createdAt across last 180 days
-    const daysAgo = randomInt(0, 180);
-    const createdAt = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000).toISOString();
-    const value = Math.round((randomInt(5, 120) * 1000) + (i % 7) * 250); // variety in value
-    deals.push({
-      id: `d_${i}`,
-      title: `${contact.company} - Project ${i}`,
-      value,
-      stage,
-      contactId: contact.id,
-      createdAt,
-    });
+export function saveContacts(list: Contact[]): void {
+  if (!isBrowser()) return;
+  try {
+    localStorage.setItem(CONTACTS_KEY, JSON.stringify(list));
+  } catch {
+    // noop
   }
-  return deals;
 }
 
-// save / load helpers
-export const saveContacts = (contacts: Contact[]) => {
-  try {
-    localStorage.setItem(CONTACTS_KEY, JSON.stringify(contacts));
-  } catch (e) {
-    console.error("saveContacts error", e);
-  }
-};
+/** Deals */
+export function loadDeals(): Deal[] {
+  if (!isBrowser()) return [];
 
-export const loadContacts = (): Contact[] => {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = localStorage.getItem(CONTACTS_KEY);
-    if (!raw) {
-      // seed
-      const seed = makeContacts(50);
-      saveContacts(seed);
-      return seed;
+  const raw = localStorage.getItem(DEALS_KEY);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Deal[];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
     }
-    const parsed = JSON.parse(raw) as Contact[];
-    if (!Array.isArray(parsed)) {
-      const seed = makeContacts(50);
-      saveContacts(seed);
-      return seed;
-    }
-    return parsed;
-  } catch (e) {
-    console.error("loadContacts error", e);
-    const seed = makeContacts(50);
-    saveContacts(seed);
-    return seed;
   }
-};
 
-export const saveDeals = (deals: Deal[]) => {
-  try {
-    localStorage.setItem(DEALS_KEY, JSON.stringify(deals));
-  } catch (e) {
-    console.error("saveDeals error", e);
-  }
-};
+  // seed sample and persist
+  localStorage.setItem(DEALS_KEY, JSON.stringify(SAMPLE_DEALS));
+  return SAMPLE_DEALS.slice();
+}
 
-export const loadDeals = (): Deal[] => {
-  if (typeof window === "undefined") return [];
+export function saveDeals(list: Deal[]): void {
+  if (!isBrowser()) return;
   try {
-    const raw = localStorage.getItem(DEALS_KEY);
-    if (!raw) {
-      const contacts = loadContacts();
-      const seed = makeDeals(contacts, 150);
-      saveDeals(seed);
-      return seed;
-    }
-    const parsed = JSON.parse(raw) as Deal[];
-    if (!Array.isArray(parsed)) {
-      const contacts = loadContacts();
-      const seed = makeDeals(contacts, 150);
-      saveDeals(seed);
-      return seed;
-    }
-    return parsed;
-  } catch (e) {
-    console.error("loadDeals error", e);
-    const contacts = loadContacts();
-    const seed = makeDeals(contacts, 150);
-    saveDeals(seed);
-    return seed;
+    localStorage.setItem(DEALS_KEY, JSON.stringify(list));
+  } catch {
+    // noop
   }
-};
+}
+
+/** Optional: small helper to reset demo data (unused by app but helpful in dev) */
+export function resetDemoData(): void {
+  if (!isBrowser()) return;
+  localStorage.setItem(CONTACTS_KEY, JSON.stringify(SAMPLE_CONTACTS));
+  localStorage.setItem(DEALS_KEY, JSON.stringify(SAMPLE_DEALS));
+}

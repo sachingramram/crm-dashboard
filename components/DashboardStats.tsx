@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, startTransition } from "react";
 import { loadContacts, loadDeals, saveDeals } from "../lib/storage";
 import { Contact, Deal } from "../types";
 
@@ -22,12 +22,18 @@ function formatMonthLabel(date: Date) {
   return date.toLocaleString(undefined, { month: "short" });
 }
 
-export default function DashboardStats() {
-  // Avoid rendering client-only values during SSR:
-  // mounted === false => server and initial HTML show placeholders.
-  const [mounted, setMounted] = useState(false);
+const COLORS = ["#60a5fa", "#34d399", "#f59e0b", "#f87171"];
 
-  // Lazy init so it does not call setState inside useEffect.
+export default function DashboardStats() {
+  // mounted flag — update deferred with startTransition to avoid sync setState-in-effect warning
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    startTransition(() => {
+      setMounted(true);
+    });
+  }, []);
+
+  // lazy initialize to avoid setState inside effects
   const [contacts, setContacts] = useState<Contact[]>(() => {
     try {
       return loadContacts();
@@ -35,6 +41,7 @@ export default function DashboardStats() {
       return [];
     }
   });
+
   const [deals, setDeals] = useState<Deal[]>(() => {
     try {
       return loadDeals();
@@ -43,18 +50,16 @@ export default function DashboardStats() {
     }
   });
 
+  // persist deals when they change (doesn't call setState)
   useEffect(() => {
-    // mark mounted on client
-    setMounted(true);
-  }, []);
-
-  // persist whenever deals change
-  useEffect(() => {
-    // we still persist even if not mounted (safe)
-    saveDeals(deals);
+    try {
+      saveDeals(deals);
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.error("saveDeals error", e);
+    }
   }, [deals]);
 
-  // compute totals (these are computed but only shown after mount)
   const totalContacts = contacts.length;
   const openDeals = deals.filter((d) => d.stage !== "Lost" && d.stage !== "Won").length;
   const monthRevenue = deals
@@ -65,7 +70,6 @@ export default function DashboardStats() {
     })
     .reduce((s, d) => s + (d.value || 0), 0);
 
-  // revenue for last 6 months (won deals only)
   const revenueSeries = useMemo(() => {
     const now = new Date();
     const buckets: { label: string; month: number; year: number; revenue: number }[] = [];
@@ -86,7 +90,6 @@ export default function DashboardStats() {
     return buckets.map((b) => ({ name: b.label, revenue: Math.round(b.revenue) }));
   }, [deals]);
 
-  // deal value by stage
   const stageBuckets = useMemo(() => {
     const map: Record<string, number> = { Prospect: 0, Negotiation: 0, Won: 0, Lost: 0 };
     deals.forEach((d) => {
@@ -95,25 +98,28 @@ export default function DashboardStats() {
     return Object.entries(map).map(([stage, value]) => ({ stage, value }));
   }, [deals]);
 
-  // demo: add random deal (client only)
   const addRandomDeal = () => {
-    const contact = contacts[Math.floor(Math.random() * contacts.length)] || undefined;
+    const contact = contacts[Math.floor(Math.random() * contacts.length)];
     const newDeal: Deal = {
       id: `d_${Date.now()}`,
       title: "Quick Demo Deal",
       value: Math.round(Math.random() * 50000 + 5000),
-      stage: ["Prospect", "Negotiation", "Won", "Lost"][Math.floor(Math.random() * 4)] as Deal["stage"],
+      stage: (["Prospect", "Negotiation", "Won", "Lost"] as Deal["stage"][])[Math.floor(Math.random() * 4)],
       contactId: contact?.id,
       createdAt: new Date().toISOString(),
     };
     const updated = [newDeal, ...deals];
     setDeals(updated);
-    saveDeals(updated);
+    // saveDeals will also run via the effect above but we call save explicitly to be immediate
+    try {
+      saveDeals(updated);
+    } catch {
+      // eslint-disable-next-line no-console
+      console.error("saveDeals failed", updated);
+    }
   };
 
-  const COLORS = ["#60a5fa", "#34d399", "#f59e0b", "#f87171"];
-
-  // Render placeholders if not mounted to avoid hydration mismatch
+  // placeholders until mounted to avoid SSR/client HTML mismatch
   const contactDisplay = mounted ? totalContacts : "—";
   const openDealsDisplay = mounted ? openDeals : "—";
   const monthRevenueDisplay = mounted ? `₹${monthRevenue.toLocaleString()}` : "—";
@@ -144,7 +150,9 @@ export default function DashboardStats() {
         <div className="rounded-xl bg-white p-5 shadow">
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-semibold">Revenue — last 6 months</h3>
-            <button onClick={addRandomDeal} className="text-sm px-3 py-1 border rounded-md">Add demo deal</button>
+            <button onClick={addRandomDeal} className="text-sm px-3 py-1 border rounded-md">
+              Add demo deal
+            </button>
           </div>
 
           <div style={{ height: 260 }}>
@@ -159,7 +167,6 @@ export default function DashboardStats() {
                 </LineChart>
               </ResponsiveContainer>
             ) : (
-              // lightweight placeholder box matching chart height
               <div className="w-full h-full flex items-center justify-center text-gray-400">Loading chart…</div>
             )}
           </div>

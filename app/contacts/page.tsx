@@ -1,180 +1,300 @@
 "use client";
 
-import React, { useMemo, useState, useEffect } from "react";
-import Link from "next/link";
+import React, { useEffect, useMemo, useState, startTransition } from "react";
+import Modal from "../../components/Modal";
+import ContactForm from "../../components/ContactForm";
+import ContactsTable from "../../components/ContactsTable";
+import { Contact } from "../../types";
+import { loadContacts, saveContacts } from "../../lib/storage";
 
-export type Contact = {
-  id: string;
-  name: string;
-  email?: string;
-  phone?: string;
-  company?: string;
-  role?: string;
-  notes?: string;
-  createdAt: string;
-};
+/**
+ * Contacts Page — no "any" anywhere
+ * - lazy initializes contacts from loadContacts()
+ * - persist using saveContacts
+ * - export/import CSV without using `any`
+ * - uses startTransition for deferred state updates
+ */
 
-// Hardcoded dataset (same as before)
-const HARDCODED_CONTACTS: Contact[] = [
-  { id: "c_001", name: "Amit Kumar", email: "amit.kumar@acme.com", phone: "+91-9000000001", company: "Acme Solutions", role: "CTO", notes: "Prefers WhatsApp", createdAt: "2025-09-01" },
-  { id: "c_002", name: "Priya Sharma", email: "priya.sharma@greenfields.com", phone: "+91-9000000002", company: "GreenFields", role: "Head of Sales", notes: "Follow-up monthly", createdAt: "2025-09-03" },
-  { id: "c_003", name: "Rohit Verma", email: "rohit.verma@bluetech.com", phone: "+91-9000000003", company: "BlueTech", role: "Product Manager", notes: "Interested in redesign", createdAt: "2025-09-05" },
-  { id: "c_004", name: "Sana Khan", email: "sana.khan@nimbuslabs.com", phone: "+91-9000000004", company: "Nimbus Labs", role: "Designer", notes: "Sent portfolio", createdAt: "2025-09-07" },
-  { id: "c_005", name: "Vikram Joshi", email: "vikram.joshi@orbit.com", phone: "+91-9000000005", company: "Orbit Enterprises", role: "CEO", notes: "Large potential", createdAt: "2025-09-09" },
-  { id: "c_006", name: "Neha Patel", email: "neha.patel@sunrise.com", phone: "+91-9000000006", company: "Sunrise Industries", role: "Marketing Lead", notes: "Interested in campaign", createdAt: "2025-09-10" },
-  { id: "c_007", name: "Arjun Mehta", email: "arjun.mehta@vertex.com", phone: "+91-9000000007", company: "Vertex Systems", role: "Developer", notes: "Technical contact", createdAt: "2025-09-12" },
-  { id: "c_008", name: "Kavita Rao", email: "kavita.rao@oceanic.com", phone: "+91-9000000008", company: "Oceanic Media", role: "Operations", notes: "Coordinates events", createdAt: "2025-09-13" },
-  { id: "c_009", name: "Manish Gupta", email: "manish.gupta@peakanalytics.com", phone: "+91-9000000009", company: "Peak Analytics", role: "Data Scientist", notes: "Wants analytics demo", createdAt: "2025-09-14" },
-  { id: "c_010", name: "Rhea Iyer", email: "rhea.iyer@aurorafoods.com", phone: "+91-9000000010", company: "Aurora Foods", role: "Purchase Head", notes: "Discuss logistics", createdAt: "2025-09-15" },
-
-  { id: "c_011", name: "Siddharth Rao", email: "sid.rao@acme.com", phone: "+91-9000000011", company: "Acme Solutions", role: "Finance Head", notes: "Budget approval pending", createdAt: "2025-09-16" },
-  { id: "c_012", name: "Meera Nair", email: "meera.nair@greenfields.com", phone: "+91-9000000012", company: "GreenFields", role: "Support Lead", notes: "Ticketing integration", createdAt: "2025-09-17" },
-  { id: "c_013", name: "Karan Malhotra", email: "karan.m@bluetech.com", phone: "+91-9000000013", company: "BlueTech", role: "Product Owner", notes: "Demo next week", createdAt: "2025-09-18" },
-  { id: "c_014", name: "Lina D'Souza", email: "lina.ds@nimbuslabs.com", phone: "+91-9000000014", company: "Nimbus Labs", role: "HR", notes: "Hiring for design", createdAt: "2025-09-20" },
-  { id: "c_015", name: "Sumit Agarwal", email: "sumit.agarwal@orbit.com", phone: "+91-9000000015", company: "Orbit Enterprises", role: "Account Manager", notes: "Quarterly review", createdAt: "2025-09-21" },
-  { id: "c_016", name: "Anita Desai", email: "anita.desai@sunrise.com", phone: "+91-9000000016", company: "Sunrise Industries", role: "Procurement", notes: "RFP requested", createdAt: "2025-09-22" },
-  { id: "c_017", name: "Dev Patel", email: "dev.patel@vertex.com", phone: "+91-9000000017", company: "Vertex Systems", role: "DevOps", notes: "Cloud questions", createdAt: "2025-09-23" },
-  { id: "c_018", name: "Pooja Singh", email: "pooja.singh@oceanic.com", phone: "+91-9000000018", company: "Oceanic Media", role: "Content Head", notes: "Content calendar", createdAt: "2025-09-24" },
-  { id: "c_019", name: "Tarun Sharma", email: "tarun.sharma@peakanalytics.com", phone: "+91-9000000019", company: "Peak Analytics", role: "Analyst", notes: "Requested sample data", createdAt: "2025-09-25" },
-  { id: "c_020", name: "Sakshi Verma", email: "sakshi.verma@aurorafoods.com", phone: "+91-9000000020", company: "Aurora Foods", role: "Logistics", notes: "Cold store inquiry", createdAt: "2025-09-26" },
-
-  { id: "c_021", name: "Nitin Kapoor", email: "nitin.kapoor@acme.com", phone: "+91-9000000021", company: "Acme Solutions", role: "Sales Executive", notes: "Lead generator", createdAt: "2025-09-27" },
-  { id: "c_022", name: "Ritu Agarwal", email: "ritu.agarwal@greenfields.com", phone: "+91-9000000022", company: "GreenFields", role: "QA Lead", notes: "Testing schedule", createdAt: "2025-09-28" },
-  { id: "c_023", name: "Yash Chopra", email: "yash.chopra@bluetech.com", phone: "+91-9000000023", company: "BlueTech", role: "Lead Developer", notes: "Integration call", createdAt: "2025-09-29" },
-  { id: "c_024", name: "Monica Fernandes", email: "monica.f@nimbuslabs.com", phone: "+91-9000000024", company: "Nimbus Labs", role: "Operations", notes: "Event coordination", createdAt: "2025-09-30" },
-  { id: "c_025", name: "Kunal Bhatt", email: "kunal.bhatt@orbit.com", phone: "+91-9000000025", company: "Orbit Enterprises", role: "CTO", notes: "Technical review", createdAt: "2025-10-01" },
-  { id: "c_026", name: "Isha Mehra", email: "isha.mehra@sunrise.com", phone: "+91-9000000026", company: "Sunrise Industries", role: "Designer", notes: "Branding help", createdAt: "2025-10-02" },
-  { id: "c_027", name: "Rajan Pillai", email: "rajan.pillai@vertex.com", phone: "+91-9000000027", company: "Vertex Systems", role: "Support", notes: "SLA questions", createdAt: "2025-10-03" },
-  { id: "c_028", name: "Alia Rana", email: "alia.rana@oceanic.com", phone: "+91-9000000028", company: "Oceanic Media", role: "PR Manager", notes: "Press release", createdAt: "2025-10-04" },
-  { id: "c_029", name: "Vivek Nair", email: "vivek.nair@peakanalytics.com", phone: "+91-9000000029", company: "Peak Analytics", role: "CEO", notes: "Executive contact", createdAt: "2025-10-05" },
-  { id: "c_030", name: "Tanya Roy", email: "tanya.roy@aurorafoods.com", phone: "+91-9000000030", company: "Aurora Foods", role: "Sales", notes: "Samples shipped", createdAt: "2025-10-06" },
-];
-
-export default function ContactsPageManual() {
-  // mounted flag to avoid SSR/client mismatch (important for dates & locale)
+export default function ContactsPage() {
+  // mounted flag for date formatting (avoid SSR/client mismatch)
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    startTransition(() => setMounted(true));
+  }, []);
 
-  // page state
+  // contacts lazy init
+  const [contacts, setContacts] = useState<Contact[]>(() => {
+    try {
+      return loadContacts();
+    } catch {
+      return [];
+    }
+  });
+
+  // modal + editing state
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<Contact | null>(null);
+
+  // UI state
   const [query, setQuery] = useState("");
+  const [sortAsc, setSortAsc] = useState(true);
   const [page, setPage] = useState(1);
   const perPage = 10;
-  const [sortAsc, setSortAsc] = useState(true);
 
-  // initialize from hardcoded array (no localStorage)
-  const [contacts] = useState<Contact[]>(() => HARDCODED_CONTACTS);
+  // Persist helper
+  const persistContacts = (next: Contact[]) => {
+    try {
+      saveContacts(next);
+    } catch (e) {
+      // keep console.error typed
+      // eslint-disable-next-line no-console
+      console.error("saveContacts error", e);
+    }
+  };
 
-  // filtered + sorted
+  // CRUD handlers
+  function handleSave(c: Contact) {
+    setContacts((prev) => {
+      const exists = prev.find((p) => p.id === c.id);
+      const next = exists ? prev.map((p) => (p.id === c.id ? c : p)) : [c, ...prev];
+      persistContacts(next);
+      return next;
+    });
+    setOpen(false);
+    setEditing(null);
+    startTransition(() => setPage(1));
+  }
+
+  function handleEdit(c: Contact) {
+    setEditing(c);
+    setOpen(true);
+  }
+
+  function handleDelete(id: string) {
+    if (!confirm("Delete this contact?")) return;
+    setContacts((prev) => {
+      const next = prev.filter((p) => p.id !== id);
+      persistContacts(next);
+      return next;
+    });
+  }
+
+  // Filter + sort (pure)
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    let arr = contacts.filter((c) => {
+    const list = contacts.filter((c) => {
       if (!q) return true;
-      return (
-        c.name.toLowerCase().includes(q) ||
-        (c.email || "").toLowerCase().includes(q) ||
-        (c.company || "").toLowerCase().includes(q) ||
-        (c.phone || "").toLowerCase().includes(q)
-      );
+      const name = c.name?.toLowerCase() ?? "";
+      const email = c.email?.toLowerCase() ?? "";
+      const company = c.company?.toLowerCase() ?? "";
+      const phone = c.phone?.toLowerCase() ?? "";
+      return name.includes(q) || email.includes(q) || company.includes(q) || phone.includes(q);
     });
 
-    arr = arr.sort((a, b) => {
-      const na = a.name.toLowerCase();
-      const nb = b.name.toLowerCase();
+    const sorted = list.sort((a, b) => {
+      const na = (a.name ?? "").toLowerCase();
+      const nb = (b.name ?? "").toLowerCase();
       if (na < nb) return sortAsc ? -1 : 1;
       if (na > nb) return sortAsc ? 1 : -1;
       return 0;
     });
 
-    return arr;
+    return sorted;
   }, [contacts, query, sortAsc]);
 
+  // Pagination clamp via startTransition
   const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
-  const pageItems = filtered.slice((page - 1) * perPage, page * perPage);
+  useEffect(() => {
+    if (page > totalPages) {
+      startTransition(() => setPage(totalPages));
+    }
+  }, [totalPages, page]);
+
+  const pageItems = useMemo(() => {
+    const p = Math.min(Math.max(1, page), totalPages);
+    const start = (p - 1) * perPage;
+    return filtered.slice(start, start + perPage);
+  }, [filtered, page, perPage, totalPages]);
 
   function gotoPage(p: number) {
-    setPage(Math.min(Math.max(1, p), totalPages));
+    const next = Math.min(Math.max(1, p), totalPages);
+    startTransition(() => setPage(next));
   }
 
-  // date rendering helper: show ISO on initial render (server) then localized after mount
-  const renderDate = (iso: string) => {
-    if (!mounted) return iso; // deterministic, server-friendly
+  // CSV Export (typed)
+  const headers: (keyof Contact)[] = ["id", "name", "email", "phone", "company", "role", "notes", "createdAt"];
+
+  function exportCSV() {
+    const rows = contacts.map((c) =>
+      headers
+        .map((h) => {
+          const value = c[h] ?? "";
+          // escape quotes
+          return `"${String(value).replace(/"/g, '""')}"`;
+        })
+        .join(",")
+    );
+    const csv = [headers.join(","), ...rows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `contacts_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // CSV Import from pasted text (typed, no any)
+  // Accepts either header row or bare rows in order: name,email,phone,company,role,notes
+  function importCSVPaste() {
+    const raw = window.prompt(
+      "Paste CSV rows (header optional). Example header: id,name,email,phone,company,role,notes,createdAt\nOr paste rows without header in order: name,email,phone,company,role,notes"
+    );
+    if (!raw) return;
     try {
-      return new Date(iso).toLocaleDateString();
-    } catch {
-      return iso;
+      const lines = raw
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l.length > 0);
+      if (lines.length === 0) return;
+
+      let startIndex = 0;
+      let fileHeaders: string[] = [];
+      const firstCols = lines[0].split(",").map((s) => s.trim().toLowerCase());
+      const hasHeader =
+        firstCols.includes("name") || firstCols.includes("email") || firstCols.includes("phone") || firstCols.includes("company");
+      if (hasHeader) {
+        fileHeaders = firstCols;
+        startIndex = 1;
+      } else {
+        fileHeaders = ["name", "email", "phone", "company", "role", "notes"];
+        startIndex = 0;
+      }
+
+      const parsed: Contact[] = [];
+      for (let i = startIndex; i < lines.length; i++) {
+        const cols = lines[i].split(",").map((c) => c.trim());
+        const rowObj: Record<string, string> = {};
+        for (let j = 0; j < fileHeaders.length; j++) {
+          rowObj[fileHeaders[j]] = cols[j] ?? "";
+        }
+
+        const newContact: Contact = {
+          id: `c_${Date.now()}_${i}`,
+          name: rowObj["name"] ?? `Imported ${i}`,
+          email: rowObj["email"] ?? "",
+          phone: rowObj["phone"] ?? "",
+          company: rowObj["company"] ?? "",
+          role: rowObj["role"] ?? "",
+          notes: rowObj["notes"] ?? "",
+          createdAt: new Date().toISOString(),
+        };
+
+        parsed.push(newContact);
+      }
+
+      if (parsed.length > 0) {
+        setContacts((prev) => {
+          const next = [...parsed, ...prev];
+          persistContacts(next);
+          return next;
+        });
+        startTransition(() => setPage(1));
+        window.alert(`Imported ${parsed.length} contacts`);
+      } else {
+        window.alert("No rows parsed.");
+      }
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error("Import failed", err);
+      window.alert("Import failed — check console.");
     }
-  };
+  }
 
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-semibold">Contacts (Manual Seed)</h2>
-          <p className="text-sm text-gray-500">This page uses a hardcoded dataset inside the file.</p>
+          <h2 className="text-lg font-semibold">Contacts</h2>
+          <p className="text-sm text-gray-500">Manage your contacts — search, add, edit, delete, export.</p>
         </div>
 
         <div className="flex items-center gap-3">
           <input
-            value={query}
-            onChange={(e) => { setQuery(e.target.value); setPage(1); }}
-            placeholder="Search name, email, company or phone..."
             className="border rounded-md px-3 py-2 text-sm w-64"
+            placeholder="Search name, email, company or phone..."
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              startTransition(() => setPage(1));
+            }}
           />
+
           <button
-            onClick={() => setSortAsc((s) => !s)}
+            onClick={() => {
+              setSortAsc((s) => !s);
+              startTransition(() => setPage(1));
+            }}
             className="px-3 py-2 border rounded-md text-sm"
             title="Toggle sort by name"
           >
             Sort: {sortAsc ? "A → Z" : "Z → A"}
           </button>
-          <Link href="/" className="px-3 py-2 border rounded-md text-sm">Back</Link>
+
+          <button
+            onClick={() => {
+              setEditing(null);
+              setOpen(true);
+            }}
+            className="px-4 py-2 bg-accent text-white rounded-md"
+          >
+            Add Contact
+          </button>
+
+          <button onClick={exportCSV} className="px-3 py-2 border rounded-md text-sm">
+            Export CSV
+          </button>
+
+          <button onClick={importCSVPaste} className="px-3 py-2 border rounded-md text-sm">
+            Import CSV (paste)
+          </button>
         </div>
       </div>
 
-      <div className="bg-white rounded-xl shadow-sm overflow-auto">
-        <table className="min-w-full divide-y">
-          <thead className="bg-gray-50">
-            <tr>
-              <th className="px-4 py-3 text-left text-sm">Name</th>
-              <th className="px-4 py-3 text-left text-sm">Company</th>
-              <th className="px-4 py-3 text-left text-sm">Role</th>
-              <th className="px-4 py-3 text-left text-sm">Phone</th>
-              <th className="px-4 py-3 text-left text-sm">Email</th>
-              <th className="px-4 py-3 text-left text-sm">Notes</th>
-              <th className="px-4 py-3 text-left text-sm">Created</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y">
-            {pageItems.map((c) => (
-              <tr key={c.id}>
-                <td className="px-4 py-3">{c.name}</td>
-                <td className="px-4 py-3">{c.company}</td>
-                <td className="px-4 py-3">{c.role}</td>
-                <td className="px-4 py-3">{c.phone}</td>
-                <td className="px-4 py-3">{c.email}</td>
-                <td className="px-4 py-3">{c.notes}</td>
-                <td className="px-4 py-3">{renderDate(c.createdAt)}</td>
-              </tr>
-            ))}
-            {pageItems.length === 0 && (
-              <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-sm text-gray-500">No contacts found.</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <ContactsTable contacts={pageItems} onEdit={handleEdit} onDelete={handleDelete} mounted={mounted} />
 
       <div className="flex items-center justify-between">
-        <div className="text-sm text-gray-600">Showing { (page - 1) * perPage + (pageItems.length ? 1 : 0) } - { (page - 1) * perPage + pageItems.length } of {filtered.length} contacts</div>
+        <div className="text-sm text-gray-600">
+          Showing {(page - 1) * perPage + (pageItems.length ? 1 : 0)} - {(page - 1) * perPage + pageItems.length} of{" "}
+          {filtered.length} contacts
+        </div>
+
         <div className="inline-flex items-center gap-2">
-          <button onClick={() => gotoPage(1)} className="px-3 py-1 border rounded-md text-sm" disabled={page === 1}>« First</button>
-          <button onClick={() => gotoPage(page - 1)} className="px-3 py-1 border rounded-md text-sm" disabled={page === 1}>‹ Prev</button>
-          <div className="px-3 py-1 border rounded-md text-sm">Page {page} / {totalPages}</div>
-          <button onClick={() => gotoPage(page + 1)} className="px-3 py-1 border rounded-md text-sm" disabled={page === totalPages}>Next ›</button>
-          <button onClick={() => gotoPage(totalPages)} className="px-3 py-1 border rounded-md text-sm" disabled={page === totalPages}>Last »</button>
+          <button onClick={() => gotoPage(1)} className="px-3 py-1 border rounded-md text-sm" disabled={page === 1}>
+            « First
+          </button>
+          <button onClick={() => gotoPage(page - 1)} className="px-3 py-1 border rounded-md text-sm" disabled={page === 1}>
+            ‹ Prev
+          </button>
+          <div className="px-3 py-1 border rounded-md text-sm">
+            Page {page} / {totalPages}
+          </div>
+          <button onClick={() => gotoPage(page + 1)} className="px-3 py-1 border rounded-md text-sm" disabled={page === totalPages}>
+            Next ›
+          </button>
+          <button onClick={() => gotoPage(totalPages)} className="px-3 py-1 border rounded-md text-sm" disabled={page === totalPages}>
+            Last »
+          </button>
         </div>
       </div>
+
+      <Modal open={open} onClose={() => { setOpen(false); setEditing(null); }} title={editing ? "Edit Contact" : "New Contact"}>
+        <ContactForm
+          initial={editing ?? undefined}
+          onCancel={() => { setOpen(false); setEditing(null); }}
+          onSave={handleSave}
+        />
+      </Modal>
     </div>
   );
 }

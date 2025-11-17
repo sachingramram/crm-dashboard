@@ -1,19 +1,29 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { loadSettings, saveSettings, AppSettings } from "../../lib/settings";
 
 export default function SettingsPage() {
-  const [settings, setSettings] = useState<AppSettings | null>(null);
-
-  useEffect(() => {
-    setSettings(loadSettings());
-  }, []);
-
-  if (!settings) return null;
+  // lazy initialize from loadSettings() — avoids setState inside useEffect
+  const [settings, setSettings] = React.useState<AppSettings>(() => {
+    try {
+      return loadSettings();
+    } catch {
+      // fallback in case of error
+      return {
+        appName: "CRM Dashboard",
+        currency: "INR",
+        itemsPerPage: 20,
+        enableNotifications: true,
+        theme: "system",
+        companyName: "DPS Cloud Kitchen",
+        contactFieldsVisible: ["name", "company", "phone", "email", "role", "createdAt"],
+      } as AppSettings;
+    }
+  });
 
   function update<K extends keyof AppSettings>(key: K, value: AppSettings[K]) {
-    const next = { ...settings, [key]: value } as AppSettings;
+    const next: AppSettings = { ...settings, [key]: value } as AppSettings;
     setSettings(next);
     saveSettings(next);
   }
@@ -55,7 +65,11 @@ export default function SettingsPage() {
           </div>
           <div>
             <label className="block text-sm font-medium">Theme</label>
-            <select className="w-full border rounded-md px-3 py-2" value={settings.theme} onChange={(e) => update("theme", e.target.value as AppSettings["theme"])}>
+            <select
+              className="w-full border rounded-md px-3 py-2"
+              value={settings.theme}
+              onChange={(e) => update("theme", e.target.value as AppSettings["theme"])}
+            >
               <option value="system">System</option>
               <option value="light">Light</option>
               <option value="dark">Dark</option>
@@ -76,7 +90,11 @@ export default function SettingsPage() {
             <label className="block text-sm font-medium">Enable Notifications</label>
             <div className="mt-2">
               <label className="inline-flex items-center gap-2">
-                <input type="checkbox" checked={settings.enableNotifications} onChange={(e) => update("enableNotifications", e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={settings.enableNotifications}
+                  onChange={(e) => update("enableNotifications", e.target.checked)}
+                />
                 <span className="text-sm">Allow desktop & in-app notifications</span>
               </label>
             </div>
